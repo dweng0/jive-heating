@@ -1,6 +1,6 @@
 # BDD Status
 
-Checked 505 scenario(s) across 160 test file(s).
+Checked 506 scenario(s) across 161 test file(s).
 
 
 ## Feature: Service foundation
@@ -239,6 +239,7 @@ Checked 505 scenario(s) across 160 test file(s).
 - [x] Groups set every member room to manual at one temperature
 - [x] Turn a group off and back to schedule
 - [x] Groups boost every member room and cancel together
+- [x] The Android group screen leads with an orange boost button
 - [x] Group changes follow the same rules as whole house
 - [x] Groups survive a restart
 - [x] Group change is pushed to connected clients
@@ -683,4 +684,4 @@ Checked 505 scenario(s) across 160 test file(s).
 - [x] League table greys out when readings stop
 
 ---
-**505/505 scenarios covered.**
+**506/506 scenarios covered.**
