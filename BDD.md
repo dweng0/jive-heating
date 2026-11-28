@@ -1153,6 +1153,12 @@ Engineering rules (apply to every scenario):
             When a client sends DELETE /api/groups/{id}/boost
             Then no zone in the group has a boost
 
+        Scenario: The Android group screen leads with an orange boost button
+            Given the group screen in the Android app
+            Then "Boost all" is the orange filled button, above "Set every room to"
+            And the "Set all to" button below it is outlined, not orange
+            And while a room is boosting, "Cancel boost" takes the place of "Boost all"
+
         Scenario: Group changes follow the same rules as whole house
             Given group "Upstairs" with independent room "Bedroom 3" (valves "M1" and "M2") and room "Loft" with no valves
             When a client posts /api/groups/{id}/control {"mode":"manual","target":20.0}

@@ -109,18 +109,6 @@ fun GroupScreen(
             }
         }
 
-        Text("Set every room to", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            StepButton(Icons.Rounded.Remove, "Lower temperature") { target = stepTarget(target, -1) }
-            Text(formatTemp(target), style = MaterialTheme.typography.displaySmall)
-            StepButton(Icons.Rounded.Add, "Raise temperature") { target = stepTarget(target, +1) }
-        }
-        Button(
-            onClick = { actions.control(group.id, GroupControlRequest(mode = Mode.MANUAL, target = target)) },
-            enabled = members.isNotEmpty(),
-            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
-        ) { Text("Set all to ${formatTemp(target)}") }
-
         if (boosted) {
             OutlinedButton(
                 onClick = { actions.cancelBoost(group.id) },
@@ -128,7 +116,7 @@ fun GroupScreen(
                 modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
             ) { Text("Cancel boost", color = HeatingTheme.colors.heatText) }
         } else {
-            OutlinedButton(
+            Button(
                 onClick = { boosting = true },
                 enabled = members.isNotEmpty() && state.status?.holiday?.active != true,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
@@ -138,6 +126,18 @@ fun GroupScreen(
                 Text("Boost all")
             }
         }
+
+        Text("Set every room to", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            StepButton(Icons.Rounded.Remove, "Lower temperature") { target = stepTarget(target, -1) }
+            Text(formatTemp(target), style = MaterialTheme.typography.displaySmall)
+            StepButton(Icons.Rounded.Add, "Raise temperature") { target = stepTarget(target, +1) }
+        }
+        OutlinedButton(
+            onClick = { actions.control(group.id, GroupControlRequest(mode = Mode.MANUAL, target = target)) },
+            enabled = members.isNotEmpty(),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+        ) { Text("Set all to ${formatTemp(target)}") }
 
         Text("${members.size} ROOMS", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         members.forEach { room ->
