@@ -28,6 +28,8 @@ data class ZoneSettings(
     val schedule: WeekSchedule = WeekSchedule.DEFAULT,
     val override: KnobOverride? = null,
     val boost: Boost? = null,
+    /** The latest boost's temperature, kept after it ends. */
+    val lastBoostTarget: Double? = null,
 )
 
 @Serializable

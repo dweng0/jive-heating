@@ -33,6 +33,8 @@ class BoostControl(
     private val activity: heating.activity.ActivityLog? = null,
     /** The household's boost temperature, used when a boost gives no target. */
     private val defaultTarget: () -> Double = { BoostSettings().defaultTarget },
+    /** The boost temperature a valve's own timer last reported. */
+    private val valveTimer: (String) -> Double? = { null },
 ) {
     /** Clears boosts that have run out and pushes the zone's new target. */
     val expiry = Periodic { time ->
@@ -68,7 +70,13 @@ class BoostControl(
         val time = now()
         val endsAt = time.plusMinutes(minutes.toLong()).format(ScheduleControl.ISO)
         Actor.name?.let { actions?.record(zoneId, Who.Person(it)) }
-        val room = rooms.updateZone(zoneId) { it.copy(boost = Boost(valid, endsAt)) }
+        val valveTimers = rooms.list().flatMap { it.zones() }.firstOrNull { it.id == zoneId }?.valves.orEmpty()
+            .mapNotNull { valveTimer(it) }
+        val room = rooms.updateZone(zoneId) {
+            // Read before the new timer is sent: what the valve still holds, and the boost before this one.
+            val stale = (valveTimers + listOfNotNull(it.lastBoostTarget)).toSet() - valid
+            it.copy(boost = Boost(valid, endsAt, stale), lastBoostTarget = valid)
+        }
         val zone = room.zones().first { it.id == zoneId }
         actionLog.info("boost {} {} min to {}{}", room.zoneName(zoneId), minutes, valid.logged(), Actor.by())
         activity?.record("boost", Actor.name?.let(::displayName), room.zoneName(zoneId), JsonPrimitive(valid), roomIds = listOf(room.id))

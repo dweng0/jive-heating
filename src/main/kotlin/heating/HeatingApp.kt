@@ -92,10 +92,10 @@ class HeatingApp(
     val boilerOverride = heating.boiler.BoilerOverride(store)
     val zones = ZoneControl(rooms, commander, ::now, holidays::current, actions, activity, forcedOff = { boilerOverride.on })
     val boostSettings = heating.boost.BoostSettingsRepository(store)
-    val boosts = BoostControl(rooms, zones, commander, holidays, ::now, actions, activity) { boostSettings.get().defaultTarget }
+    val boosts = BoostControl(rooms, zones, commander, holidays, ::now, actions, activity, { boostSettings.get().defaultTarget }) { valves.timer(it)?.target }
     val holiday = HolidayControl(holidays, boosts, zones, changes, config.timezone, ::now, activity)
     val schedules = ScheduleControl(rooms, zones, valves, commander, ::now, actions, activity)
-    val reconciler = heating.valves.ValveReconciler(valves, rooms, zones, commander, clock::instant, activity)
+    val reconciler = heating.valves.ValveReconciler(valves, rooms, zones, commander, clock::instant, activity, schedules::awaitingJudgement)
     val house = HouseControl(rooms, zones, boosts, activity)
     val groups = GroupService(store, rooms, changes)
     val sensors = SensorRegistry(bus, topics, changes, clock)

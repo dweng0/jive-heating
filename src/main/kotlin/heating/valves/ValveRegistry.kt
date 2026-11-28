@@ -18,6 +18,9 @@ import java.time.Duration
 import java.time.Instant
 import java.util.concurrent.CopyOnWriteArrayList
 
+/** A TRVZB's own boost timer as it last reported it. */
+data class ValveTimer(val target: Double? = null, val mode: String? = null, val minutes: Double? = null)
+
 /**
  * Knows every TRVZB that Zigbee2MQTT knows, and keeps their latest state.
  * Fed only by MQTT: the bridge device list, per-valve state and availability.
@@ -32,6 +35,7 @@ class ValveRegistry(
     private val valves = linkedMapOf<String, Valve>()
     private val lastHeard = HashMap<String, Instant>()
     private val silent = HashSet<String>()
+    private val timers = HashMap<String, ValveTimer>()
     private val removedListeners = CopyOnWriteArrayList<(String) -> Unit>()
     private val stateListeners = CopyOnWriteArrayList<(Valve) -> Unit>()
 
@@ -44,6 +48,9 @@ class ValveRegistry(
     fun all(): List<Valve> = synchronized(this) { valves.values.toList() }
 
     operator fun get(name: String): Valve? = synchronized(this) { valves[name] }
+
+    /** What [name] last reported about its own boost timer, or null if it never has. */
+    fun timer(name: String): ValveTimer? = synchronized(this) { timers[name] }
 
     /** True while [name] is offline only because it stopped reporting (see [markSilent]). */
     fun isSilent(name: String): Boolean = synchronized(this) { name in silent }
@@ -92,7 +99,7 @@ class ValveRegistry(
                 if (valves.putIfAbsent(name, Valve(name)) == null) lastHeard[name] = clock.instant()
             }
             val gone = valves.keys - trvNames
-            gone.forEach { valves.remove(it); lastHeard.remove(it); silent.remove(it) }
+            gone.forEach { valves.remove(it); lastHeard.remove(it); silent.remove(it); timers.remove(it) }
             gone
         }
         removed.forEach { name -> removedListeners.forEach { it(name) } }
@@ -105,6 +112,13 @@ class ValveRegistry(
             val current = valves[name] ?: return
             lastHeard[name] = clock.instant()
             val recovered = silent.remove(name)
+            val timer = timers[name] ?: ValveTimer()
+            val reportedTimer = ValveTimer(
+                target = state.double("timer_mode_target_temp") ?: timer.target,
+                mode = state.string("temporary_mode_select") ?: timer.mode,
+                minutes = state.double("temporary_mode_duration") ?: timer.minutes,
+            )
+            if (reportedTimer != ValveTimer()) timers[name] = reportedTimer
             current.copy(
                 online = if (recovered) true else current.online,
                 currentTemperature = state.double("local_temperature") ?: current.currentTemperature,

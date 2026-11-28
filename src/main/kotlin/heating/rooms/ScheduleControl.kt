@@ -112,6 +112,7 @@ class ScheduleControl(
         val off = valve.systemMode == "off"
         val reported = if (off) ValveCommander.FROST_PROTECTION else valve.reportedSetpoint ?: return
         if (commander.matchesRecent(valve.name, reported)) return
+        if (!off && ignoreStaleBoost(valve.name, reported)) return
         if (!settled && commander.settling(valve.name)) {
             synchronized(unsettled) { unsettled += valve.name }
             return
@@ -155,6 +156,33 @@ class ScheduleControl(
                 zones.setMode(zone.id, Mode.MANUAL, target, log = false)
             }
         }
+    }
+
+    /**
+     * A TRVZB can answer a new boost with an earlier boost's temperature. During a boost such a report
+     * is not a knob turn: log it and send the right target again.
+     */
+    private fun ignoreStaleBoost(name: String, reported: Double): Boolean {
+        val room = rooms.roomOf(name) ?: return false
+        val zone = room.zones().firstOrNull { name in it.valves } ?: return false
+        val boost = EffectiveTarget.activeBoost(zone.settings, now()) ?: return false
+        val target = zones.effectiveTarget(zone.settings) ?: return false
+        if (reported !in boost.stale || reported == target) return false
+        val timer = valves.timer(name)
+        actionLog.info(
+            "ignored {} from {}: an earlier boost's temperature during a boost to {} (valve timer: mode {}, target {}, minutes {})",
+            reported.logged(), name, target.logged(), timer?.mode, timer?.target, timer?.minutes,
+        )
+        commander.heatTo(name, target)
+        return true
+    }
+
+    /** Whether [valve]'s latest report has still to be judged as a knob turn or not. */
+    fun awaitingJudgement(valve: Valve): Boolean {
+        if (synchronized(unsettled) { valve.name in unsettled }) return true
+        val reported = Reported(valve.reportedSetpoint, valve.systemMode == "off")
+        if (reported.setpoint == null && !reported.off) return false
+        return synchronized(lastSeen) { lastSeen[valve.name] } != reported
     }
 
     private fun DayOfWeek.logged() = name.lowercase()

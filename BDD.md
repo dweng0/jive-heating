@@ -2154,7 +2154,7 @@ Engineering rules (apply to every scenario):
 
         Scenario: A setpoint the valve did not take is sent again
             Given zone "Utility" has manual target 22.0 and its valve was sent 22.0
-            And the valve still reports setpoint 21.0 and has reported nothing new
+            And the valve still reports setpoint 21.0
             When the tick runs
             Then the service sends "Utility TRV" a setpoint of 22.0 again after 10 seconds
             And then again after a further 20 seconds, 1 minute, 3 minutes and 5 minutes, and every 5 minutes after that
@@ -2172,6 +2172,22 @@ Engineering rules (apply to every scenario):
             When the valve reports setpoint 19.0 more than a minute after the command, a value the service never sent
             Then it is handled as a knob turn, as before
             And the service does not send 22.0 again
+
+        Scenario: A setpoint is sent again until the valve reports the right one
+            Given zone "Utility" has manual target 22.0 and its valve was sent 20.0 and then 22.0
+            When the valve then reports 20.0, a change that is a late report of an earlier command
+            Then the service sends 22.0 again, with the same waits, until the valve reports 22.0
+            And a knob turn still waiting out the minute after a command is not overwritten while it waits
+
+        Scenario: A valve reporting the previous boost's temperature during a boost is not a knob turn
+            Given zone "Utility" was boosted to 21.0 before, or its valve reports timer_mode_target_temp 21.0
+            And a new boost to 20.0 is running
+            When the valve reports setpoint 21.0, a value the service has not just sent
+            Then no knob turn is recorded and the zone's mode, manual target and override are unchanged
+            And the service sends the valve 20.0 again
+            And the action log says what was ignored, with the valve's timer values
+            And when the boost ends the zone goes back to its own target
+            But any other temperature, or 21.0 once the boost has ended, is a knob turn as before
 
         Scenario: A valve that is offline is not sent commands again
             Given zone "Utility" has manual target 22.0 and its valve reports setpoint 21.0

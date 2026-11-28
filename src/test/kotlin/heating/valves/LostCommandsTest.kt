@@ -105,6 +105,104 @@ class LostCommandsTest {
         assertEquals(19.0, t.app.rooms.list().single().zones().single().settings.manualTarget)
     }
 
+    // BDD: A setpoint is sent again until the valve reports the right one
+    @Test
+    fun `a setpoint is sent again until the valve reports the right one`() {
+        val t = TestHeating()
+        val room = utility(t, 20.0, """{"occupied_heating_setpoint":16.0,"system_mode":"heat"}""")
+        t.app.zones.setMode(room, Mode.MANUAL, 22.0)
+        val first = setpoints(t, 22.0)
+
+        // A change, but to the wrong value: an earlier command's late report.
+        t.clock.advance(Duration.ofSeconds(5))
+        t.valveState("Utility TRV", """{"occupied_heating_setpoint":20.0}""")
+        t.clock.advance(Duration.ofSeconds(5))
+        t.app.tick()
+        assertEquals(first + 1, setpoints(t, 22.0))
+        t.clock.advance(Duration.ofSeconds(20))
+        t.app.tick()
+        assertEquals(first + 2, setpoints(t, 22.0))
+
+        t.valveState("Utility TRV", """{"occupied_heating_setpoint":22.0}""")
+        t.clock.advance(Duration.ofMinutes(10))
+        t.app.tick()
+        assertEquals(first + 2, setpoints(t, 22.0))
+        assertEquals(22.0, t.app.rooms.list().single().zones().single().settings.manualTarget)
+    }
+
+    // BDD: A setpoint is sent again until the valve reports the right one
+    @Test
+    fun `a knob turn waiting out the settling time is not overwritten`() {
+        val t = TestHeating()
+        utility(t, 22.0)
+        val first = setpoints(t, 22.0)
+
+        t.clock.advance(Duration.ofSeconds(5))
+        t.valveState("Utility TRV", """{"occupied_heating_setpoint":18.0}""")
+        listOf(5L, 20, 29).forEach {
+            t.clock.advance(Duration.ofSeconds(it))
+            t.app.tick()
+        }
+        assertEquals(first, setpoints(t, 22.0))
+        t.clock.advance(Duration.ofSeconds(1))
+        t.app.tick()
+        assertEquals(18.0, t.app.rooms.list().single().zones().single().settings.manualTarget)
+        assertEquals(first, setpoints(t, 22.0))
+    }
+
+    private fun knobs(t: TestHeating) = t.app.activity.recent(100).filter { it.kind == "knob" }
+
+    // BDD: A valve reporting the previous boost's temperature during a boost is not a knob turn
+    @Test
+    fun `a valve reporting the previous boost's temperature during a boost is not a knob turn`() {
+        val t = TestHeating()
+        val room = utility(t, 12.0, """{"occupied_heating_setpoint":12.0,"system_mode":"heat"}""")
+        fun settings() = t.app.rooms.list().single().zones().single().settings
+        fun reports(value: Double) = t.valveState("Utility TRV", """{"occupied_heating_setpoint":$value}""")
+        val setUp = knobs(t)
+
+        t.app.boosts.boost(room, 30, 21.0)
+        reports(21.0)
+        t.clock.advance(Duration.ofMinutes(31))
+        t.app.tick()
+        reports(12.0)
+        t.clock.advance(Duration.ofMinutes(10))
+
+        // The valve never took the boost before that: it still holds an older timer temperature.
+        t.valveState("Utility TRV", """{"timer_mode_target_temp":23.0,"temporary_mode_select":"timer"}""")
+        t.app.boosts.boost(room, 30, 20.0)
+        listOf(21.0, 23.0).forEach { stale ->
+            t.clock.advance(Duration.ofMinutes(6))
+            val before = setpoints(t, 20.0)
+            reports(stale)
+            assertEquals(before + 1, setpoints(t, 20.0), "sent again at once after $stale")
+            reports(20.0)
+        }
+        assertEquals(setUp, knobs(t))
+        assertEquals(12.0, settings().manualTarget)
+
+        t.clock.advance(Duration.ofMinutes(31))
+        t.app.tick()
+        assertEquals(12.0, t.app.zones.effectiveTarget(settings()))
+        reports(12.0)
+        t.clock.advance(Duration.ofMinutes(10))
+        reports(21.0)
+        assertEquals(21.0, settings().manualTarget, "after the boost it is a knob turn")
+    }
+
+    // BDD: A valve reporting the previous boost's temperature during a boost is not a knob turn
+    @Test
+    fun `another temperature during a boost is still a knob turn`() {
+        val t = TestHeating()
+        val room = utility(t, 12.0, """{"occupied_heating_setpoint":12.0,"system_mode":"heat","timer_mode_target_temp":23.0}""")
+        val setUp = knobs(t).size
+        t.app.boosts.boost(room, 30, 20.0)
+        t.clock.advance(Duration.ofMinutes(6))
+        t.valveState("Utility TRV", """{"occupied_heating_setpoint":17.0}""")
+        assertEquals(setUp + 1, knobs(t).size)
+        assertEquals(17.0, t.app.rooms.list().single().zones().single().settings.manualTarget)
+    }
+
     // BDD: A valve that is offline is not sent commands again
     @Test
     fun `a valve that is offline is not sent commands again`() {

@@ -13,8 +13,9 @@ import java.util.concurrent.ConcurrentHashMap
  * Sends a valve its zone's target again when a command was lost. Battery valves sleep and
  * Zigbee2MQTT drops a write the valve is not awake for, with no error reaching the service.
  *
- * A valve that has not reported anything different since our last command did not take it. One that
- * reported a change did: that is a knob turn or the valve catching up, and is left to ScheduleControl.
+ * A command counts as taken only when the valve reports the zone's current target (or off). A report
+ * of anything else is sent over again, unless ScheduleControl accepts it as a knob turn, which changes
+ * the target to match. While ScheduleControl has yet to judge a report, nothing is re-sent.
  * Re-sends back off: 10 s, 20 s, 1 min, 3 min, then every 5 min until the valve takes it. Re-sends are quiet
  * and an offline valve is not sent anything until it is back. After [FLAGGED_AFTER] re-sends the feed says
  * the valve is "unresponsive" (once per episode), and "responding" when it finally takes the command.
@@ -26,11 +27,10 @@ class ValveReconciler(
     private val commander: ValveCommander,
     private val now: () -> Instant,
     private val activity: ActivityLog? = null,
+    /** True while a valve's latest report may yet turn out to be a knob turn. */
+    private val awaitingJudgement: (Valve) -> Boolean = { false },
 ) {
-    private data class Seen(val setpoint: Double?, val mode: String?, val online: Boolean)
-
-    private val seen = ConcurrentHashMap<String, Seen>()
-    private val changedAt = ConcurrentHashMap<String, Instant>()
+    private val wasOnline = ConcurrentHashMap<String, Boolean>()
     /** Re-sends since the last command that was not ours; picks the wait in [BACKOFF]. */
     private val attempts = ConcurrentHashMap<String, Int>()
 
@@ -45,15 +45,13 @@ class ValveReconciler(
     val tick = Periodic { _ -> valves.all().forEach { check(it, returned = false) } }
 
     private fun reported(valve: Valve) {
-        val current = Seen(valve.reportedSetpoint, valve.systemMode, valve.online)
-        val previous = seen.put(valve.name, current) ?: return
-        if (previous.setpoint != current.setpoint || previous.mode != current.mode) changedAt[valve.name] = now()
+        val previous = wasOnline.put(valve.name, valve.online) ?: return
         if (valve.name in flagged && valve.online && lost(valve) == false) {
             flagged -= valve.name
             attempts.remove(valve.name)
             say(valve, "responding")
         }
-        if (!previous.online && current.online) check(valve, returned = true)
+        if (!previous && valve.online) check(valve, returned = true)
     }
 
     /** Whether [valve] still disagrees with its zone's target; null when it is in no zone. */
@@ -74,7 +72,7 @@ class ValveReconciler(
     private fun check(valve: Valve, returned: Boolean) {
         if (!valve.online) return
         val sentAt = commander.lastCommandAt(valve.name) ?: return
-        if ((changedAt[valve.name] ?: Instant.MIN) > sentAt) return
+        if (awaitingJudgement(valve)) return
         val time = now()
         if (ownCommandAt[valve.name] != sentAt) attempts.remove(valve.name)
         val tries = attempts[valve.name] ?: 0
