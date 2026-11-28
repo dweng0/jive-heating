@@ -1,6 +1,6 @@
 # BDD Status
 
-Checked 506 scenario(s) across 161 test file(s).
+Checked 508 scenario(s) across 161 test file(s).
 
 
 ## Feature: Service foundation
@@ -434,6 +434,8 @@ Checked 506 scenario(s) across 161 test file(s).
 - [x] A setpoint the valve did not take is sent again
 - [x] A valve told to turn off that keeps heating is told again
 - [x] A knob turn is not mistaken for a lost command
+- [x] A setpoint is sent again until the valve reports the right one
+- [x] A valve reporting the previous boost's temperature during a boost is not a knob turn
 - [x] A valve that is offline is not sent commands again
 - [x] A room sensor reading is passed to the valves only when it matters
 - [x] A valve that keeps missing commands is flagged in the feed
@@ -684,4 +686,4 @@ Checked 506 scenario(s) across 161 test file(s).
 - [x] League table greys out when readings stop
 
 ---
-**506/506 scenarios covered.**
+**508/508 scenarios covered.**
