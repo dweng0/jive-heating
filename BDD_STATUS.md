@@ -1,6 +1,6 @@
 # BDD Status
 
-Checked 510 scenario(s) across 162 test file(s).
+Checked 565 scenario(s) across 164 test file(s).
 
 
 ## Feature: Service foundation
@@ -687,5 +687,135 @@ Checked 510 scenario(s) across 162 test file(s).
 - [x] Energy used over a past period is ranked by kWh
 - [x] League table looks back over a past period
 
+## Feature: Vacuum source
+
+- [ ] UNCOVERED: Without a vacuum source nothing about the vacuum appears
+- [ ] UNCOVERED: The service reports the vacuum's state
+- [ ] UNCOVERED: A change of vacuum state reaches open apps
+- [ ] UNCOVERED: The service polls the vacuum without being asked by the request path
+- [ ] UNCOVERED: A failing vacuum source does not stop the heating
+- [ ] UNCOVERED: A vacuum error is shown in words
+
+## Feature: Home Assistant vacuum source
+
+- [ ] UNCOVERED: Home Assistant is the first vacuum source
+- [ ] UNCOVERED: A missing vacuum setting stops the service starting
+- [ ] UNCOVERED: The vacuum's rooms come from Home Assistant
+- [ ] UNCOVERED: Cleaning rooms goes through Home Assistant
+- [ ] UNCOVERED: The vacuum's map picture is fetched through the service
+
+## Feature: Vacuum rooms
+
+- [ ] UNCOVERED: An admin links a vacuum room to a heating room
+- [ ] UNCOVERED: Vacuum areas combine into a single heating room
+- [ ] UNCOVERED: Matching names are suggested, not linked
+- [ ] UNCOVERED: A vacuum room that disappears loses its link
+
+## Feature: Vacuum control
+
+- [ ] UNCOVERED: Clean a room from its page
+- [ ] UNCOVERED: Clean several rooms at once
+- [ ] UNCOVERED: Clean a group of rooms
+- [ ] UNCOVERED: Pause, resume and send home
+- [ ] UNCOVERED: Vacuum mid-job turns down another job
+- [ ] UNCOVERED: An offline vacuum takes no commands
+- [ ] UNCOVERED: A command that fails says so
+
+## Feature: Vacuum access
+
+- [ ] UNCOVERED: A member cleans only rooms they can change
+- [ ] UNCOVERED: A member may stop only a clean of their own rooms
+- [ ] UNCOVERED: The map needs permission
+- [ ] UNCOVERED: Vacuum actions appear in the activity feed
+
+## Feature: Vacuum schedule
+
+- [ ] UNCOVERED: A scheduled clean starts on time
+- [ ] UNCOVERED: A scheduled clean that cannot start is skipped
+- [ ] UNCOVERED: Holiday stops scheduled cleans
+
+## Feature: Vacuum notifications
+
+- [ ] UNCOVERED: A stuck vacuum notifies once
+- [ ] UNCOVERED: A finished clean can notify
+
+## Feature: Vacuum screens
+
+- [ ] UNCOVERED: A vacuum card shows what it is doing
+- [ ] UNCOVERED: The map is shown and kept fresh while cleaning
+- [ ] UNCOVERED: The Live view shows the vacuum working
+
+## Feature: House page
+
+- [x] The House page shows the generic house until a model is uploaded
+- [x] House picture is kept to admins
+- [x] Missing WebGL shows an explanation on House
+
+## Feature: House model upload
+
+- [x] An admin uploads a GLB house model
+- [x] A file that is not a self-contained GLB is refused
+- [x] A house model over the size limit is refused
+- [x] House model changes are refused for members
+- [x] An uploaded model that cannot be drawn can be undone
+- [x] Removing the house model brings back the generic house
+
+## Feature: House grass and pebbles
+
+- [x] A surface named for grass grows blades
+- [x] Nothing grows through things standing on a surface
+- [x] A surface named for pebbles is strewn with stones
+- [x] An uploaded model gets the same garden effects as the generic house
+- [x] A model without named surfaces gets no garden effects
+- [x] Grass and pebbles are lighter on phones and can be turned off
+
+## Feature: House upload logging
+
+- [x] Each house model upload is logged from start to finish
+- [x] A refused or broken upload says why in the log
+
+## Feature: Web error reports
+
+- [x] Uncaught browser faults land in the service log
+- [x] House faults name the stage reached
+- [x] Error reports cannot flood the log
+- [x] Undeliverable fault reports are dropped silently
+
 ---
-**510/510 scenarios covered.**
+**531/565 scenarios covered.**
+
+34 scenario(s) need tests:
+- Without a vacuum source nothing about the vacuum appears
+- The service reports the vacuum's state
+- A change of vacuum state reaches open apps
+- The service polls the vacuum without being asked by the request path
+- A failing vacuum source does not stop the heating
+- A vacuum error is shown in words
+- Home Assistant is the first vacuum source
+- A missing vacuum setting stops the service starting
+- The vacuum's rooms come from Home Assistant
+- Cleaning rooms goes through Home Assistant
+- The vacuum's map picture is fetched through the service
+- An admin links a vacuum room to a heating room
+- Vacuum areas combine into a single heating room
+- Matching names are suggested, not linked
+- A vacuum room that disappears loses its link
+- Clean a room from its page
+- Clean several rooms at once
+- Clean a group of rooms
+- Pause, resume and send home
+- Vacuum mid-job turns down another job
+- An offline vacuum takes no commands
+- A command that fails says so
+- A member cleans only rooms they can change
+- A member may stop only a clean of their own rooms
+- The map needs permission
+- Vacuum actions appear in the activity feed
+- A scheduled clean starts on time
+- A scheduled clean that cannot start is skipped
+- Holiday stops scheduled cleans
+- A stuck vacuum notifies once
+- A finished clean can notify
+- A vacuum card shows what it is doing
+- The map is shown and kept fresh while cleaning
+- The Live view shows the vacuum working
