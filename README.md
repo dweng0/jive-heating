@@ -43,9 +43,9 @@ subscription.
 - **House**: a 3D picture of your home (admins only). It starts with a made-up house; upload your own as one GLB file
   (textures inside, metres, y up, up to 150 MB). Name a mesh `fx_grass…` or `fx_pebbles…` to have 3D grass or pebbles
   drawn on it. Your model stays in the data folder, beside the database. A proxy in front of the service may allow less
-  (Cloudflare often stops at 100 MB). Then upload straight to the service from your home network with the service
-  token (signing in needs https, so the browser will not do over a plain http address):
-  `curl -X PUT -H "Authorization: Bearer $HEATING_API_TOKEN" -H "Content-Type: model/gltf-binary" --data-binary @home.glb http://<server>:<port>/api/house-model`
+  (Cloudflare often stops at 100 MB). Then copy the file to the server and upload it there, straight to the service,
+  with the service token (set up as below, the service only answers on the server itself):
+  `curl -X PUT -H "Authorization: Bearer $HEATING_API_TOKEN" -H "Content-Type: model/gltf-binary" --data-binary @home.glb http://127.0.0.1:8098/api/house-model`
 - **Energy**: electricity use per device and per room, with prices and a currency of your choice
 - **Activity feed** of who changed what, and when
 - **Live updates** over WebSocket; SQLite storage that survives restarts
