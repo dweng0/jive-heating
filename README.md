@@ -40,6 +40,10 @@ subscription.
 - **Boiler demand** with hysteresis plus minimum run and rest times, so the boiler never short-cycles
 - **People**: an admin creates accounts and chooses which rooms each person can see and change
 - **Phone notifications** ("someone turned the heating on", "heating finished") via Firebase and Web Push
+- **House**: a 3D picture of your home (admins only). It starts with a made-up house; upload your own as one GLB file
+  (textures inside, metres, y up, up to 150 MB). Name a mesh `fx_grass…` or `fx_pebbles…` to have 3D grass or pebbles
+  drawn on it. Your model stays in the data folder, beside the database. A proxy in front of the service may allow less
+  (Cloudflare often stops at 100 MB): upload from the home network then
 - **Energy**: electricity use per device and per room, with prices and a currency of your choice
 - **Activity feed** of who changed what, and when
 - **Live updates** over WebSocket; SQLite storage that survives restarts

@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from 'react'
-import { Navigate, Route, Routes } from 'react-router-dom'
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { PageErrorBoundary } from '@/components/heating/PageErrorBoundary'
 import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { Shell } from '@/components/heating/Shell'
@@ -23,10 +24,13 @@ import { SignInPage } from '@/pages/SignIn'
 import { SetupGate } from '@/components/heating/SetupGate'
 import { ConnectionSettingsPage } from '@/pages/ConnectionSettings'
 
+const HousePage = lazy(() => import('@/pages/House').then((m) => ({ default: m.HousePage })))
+
 type Auth = { state: 'loading' } | { state: 'signedOut'; notice?: string } | { state: 'signedIn'; me: User }
 
 export default function App() {
   const [auth, setAuth] = useState<Auth>({ state: 'loading' })
+  const { pathname } = useLocation()
 
   useEffect(() => {
     setSessionEndedHandler(() => setAuth({ state: 'signedOut', notice: 'Your session has ended. Please sign in again.' }))
@@ -53,7 +57,10 @@ export default function App() {
         <HomeProvider me={auth.me} onMe={signedIn}>
           <Shell onSignOut={signOut}>
             <SetupGate>
+            <PageErrorBoundary key={pathname}>
+            <Suspense fallback={null}>
             <Routes>
+              <Route path="/house" element={auth.me.admin ? <HousePage /> : <Navigate to="/" replace />} />
               <Route path="/" element={<RoomsPage />} />
               <Route path="/live" element={auth.me.admin || auth.me.energy ? <LivePage /> : <Navigate to="/" replace />} />
               <Route path="/energy" element={auth.me.admin || auth.me.energy ? <EnergyPage /> : <Navigate to="/" replace />} />
@@ -73,6 +80,8 @@ export default function App() {
               <Route path="*" element={<Navigate to="/" replace />} />
               <Route path="/settings/connection" element={auth.me.admin ? <ConnectionSettingsPage /> : <Navigate to="/" replace />} />
             </Routes>
+            </Suspense>
+            </PageErrorBoundary>
             </SetupGate>
           </Shell>
         </HomeProvider>

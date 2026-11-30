@@ -89,6 +89,7 @@ class HeatingApp(
     val holidays = HolidayRepository(store)
     val actions = ActionTracker(clock::instant)
     val activity = heating.activity.ActivityLog(config.dbPath, clock::instant)
+    val houseModel = heating.house.HouseModelStore(config.dbPath)
     val boilerOverride = heating.boiler.BoilerOverride(store)
     val zones = ZoneControl(rooms, commander, ::now, holidays::current, actions, activity, forcedOff = { boilerOverride.on })
     val boostSettings = heating.boost.BoostSettingsRepository(store)

@@ -44,6 +44,8 @@ data class Config(
     val discoverGrace: Duration = Duration.ofMillis(500),
     /** Where the Live picture's weather comes from; null for none (a clear sky). */
     val weather: WeatherSettings? = null,
+    /** The biggest house model an admin may upload. */
+    val houseModelMaxBytes: Long = 150L * 1024 * 1024,
 ) {
     /** The weather adapter [weather] names, or null for none. */
     fun weatherSource(): heating.weather.WeatherSource? = when (val w = weather) {

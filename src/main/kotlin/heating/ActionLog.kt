@@ -44,3 +44,10 @@ fun Double.logged(): String = "%.1f".format(java.util.Locale.ROOT, this)
 
 /** Text a client sent, made safe for one log line: printable name characters only, at most 32. */
 fun untrusted(text: String): String = text.take(32).replace(Regex("[^A-Za-z0-9 ._@-]"), "?")
+
+/**
+ * Longer client text that must stay readable, such as a stack trace, kept to one log line: line breaks become " | " and
+ * other control characters "?", at most [max] characters.
+ */
+fun untrustedLine(text: String, max: Int): String =
+    text.take(max).replace(Regex("\\R"), " | ").replace(Regex("[\\p{Cc}\\p{Cf}\\u2028\\u2029]"), "?")

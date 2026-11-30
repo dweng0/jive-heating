@@ -8,6 +8,8 @@ const api = process.env.HEATING_API ?? 'http://localhost:8098'
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  // Names the build in error reports.
+  define: { __APP_VERSION__: JSON.stringify(new Date().toISOString().slice(0, 16)) },
   resolve: { alias: { '@': path.resolve(__dirname, './src') } },
   server: {
     proxy: {

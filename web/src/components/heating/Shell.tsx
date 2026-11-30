@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { NavLink } from 'react-router-dom'
-import { Bell, CircleUser, Flame, ListFilter, LogOut, Palmtree, Smartphone, Unplug, Users, Zap, SunMedium } from 'lucide-react'
+import { Bell, CircleUser, Flame, House, ListFilter, LogOut, Palmtree, Smartphone, Unplug, Users, Zap, SunMedium } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -37,6 +37,7 @@ export function Shell({ children, onSignOut }: { children: ReactNode; onSignOut:
             <TopLink to="/">Rooms</TopLink>
             {(me.admin || me.energy) && <TopLink to="/live">Live</TopLink>}
             {(me.admin || me.energy) && <TopLink to="/energy">Energy</TopLink>}
+            {me.admin && <TopLink to="/house">House</TopLink>}
             {me.admin && <TopLink to="/people">People</TopLink>}
             {me.admin && <TopLink to="/events">Events</TopLink>}
             {me.admin && <TopLink to="/rules">Notifications</TopLink>}
@@ -87,6 +88,13 @@ export function Shell({ children, onSignOut }: { children: ReactNode; onSignOut:
                   <DropdownMenuItem asChild className="sm:hidden">
                     <NavLink to="/energy">
                       <Zap /> Energy
+                    </NavLink>
+                  </DropdownMenuItem>
+                )}
+                {me.admin && (
+                  <DropdownMenuItem asChild className="sm:hidden">
+                    <NavLink to="/house">
+                      <House /> House
                     </NavLink>
                   </DropdownMenuItem>
                 )}

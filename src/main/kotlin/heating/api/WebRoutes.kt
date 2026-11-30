@@ -11,7 +11,8 @@ import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
 import java.io.File
 
-private const val CSP = "default-src 'self'; connect-src 'self'; img-src 'self' data:; " +
+// blob: and data: let the House page read the textures packed inside an uploaded model.
+private const val CSP = "default-src 'self'; connect-src 'self' blob: data:; img-src 'self' data: blob:; " +
     "style-src 'self' 'unsafe-inline'; font-src 'self' data:; object-src 'none'; base-uri 'none'; " +
     "form-action 'self'; frame-ancestors 'none'"
 
