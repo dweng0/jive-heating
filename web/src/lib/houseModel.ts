@@ -32,7 +32,7 @@ function failure(status: number, body: string): string {
   }
   if (status === 0) return 'the connection dropped during the upload'
   if (status === 413) {
-    return 'the file is too big for something between this device and the service (a proxy such as Cloudflare often stops uploads over 100 MB); try from your home network'
+    return 'the file is too big for something between this device and the service (a proxy such as Cloudflare often stops uploads over 100 MB); the README says how to upload straight to the service'
   }
   return `the upload failed (${status})`
 }
