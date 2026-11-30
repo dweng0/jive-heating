@@ -3712,6 +3712,378 @@ Engineering rules (apply to every scenario):
             And when readings are missing it says so, and that the figures may be low
             And the choice is remembered on this device
 
+    Feature: Vacuum source
+        As the household
+        I want the service to know what the vacuum is doing
+        So that I can see it beside the heating
+
+        A source is an adapter behind one small contract (VacuumSource): the vacuum's state (docked, cleaning,
+        returning, paused, idle, error or offline), battery from 0 to 100, an error message, its rooms (id and name),
+        a map picture, and the commands start, pause, return to dock and clean rooms. Everything but the state is
+        optional. Nothing else in the service knows where this came from.
+
+        Scenario: Without a vacuum source nothing about the vacuum appears
+            Given no VACUUM_SOURCE is set
+            When someone opens the web app
+            Then there is nothing about a vacuum, GET /api/vacuum returns 404, and no source is ever asked
+
+        Scenario: The service reports the vacuum's state
+            Given the vacuum source says cleaning with battery 64
+            When a signed-in person sends GET /api/vacuum
+            Then the response has state "cleaning", battery 64 and the time it was observed
+
+        Scenario: A change of vacuum state reaches open apps
+            Given someone has the app open
+            When the vacuum goes from cleaning to returning
+            Then their app shows "returning" without a reload
+
+        Scenario: The service polls the vacuum without being asked by the request path
+            Given a vacuum source is set
+            When the service ticks
+            Then it asks for the state every 30 seconds, and every 10 seconds while the vacuum is cleaning or returning
+            And GET /api/vacuum answers from the last reading
+
+        Scenario: A failing vacuum source does not stop the heating
+            Given the vacuum source times out or answers with an error
+            Then schedules and heat demand carry on, the failure is logged once until the source works again,
+                and after 5 minutes without a reading the vacuum is "offline"
+
+        Scenario: A vacuum error is shown in words
+            Given the vacuum source says error with message "Main brush jammed"
+            Then GET /api/vacuum has state "error" and that message, and the apps show it
+
+    Feature: Home Assistant vacuum source
+        As the household
+        I want the vacuum read through Home Assistant
+        So that the service need not speak Roborock's protocol
+
+        Scenario: Home Assistant is the first vacuum source
+            Given VACUUM_SOURCE is "homeassistant" with HA_URL, HA_TOKEN and HA_VACUUM_ENTITY
+            When the service asks for the vacuum's state
+            Then it reads the entity with the long-lived access token and turns it into a vacuum reading
+            And the token is never logged
+
+        Scenario: A missing vacuum setting stops the service starting
+            Given VACUUM_SOURCE is "homeassistant" and HA_VACUUM_ENTITY is not set
+            When the service starts
+            Then it stops with a message naming HA_VACUUM_ENTITY
+            And a VACUUM_SOURCE that is not known is refused the same way
+
+        Scenario: The vacuum's rooms come from Home Assistant
+            Given the Roborock map has rooms 16 "Kitchen" and 17 "Hall"
+            When the service starts, and once an hour after that
+            Then it calls roborock.get_maps and knows both rooms by id and name
+
+        Scenario: Cleaning rooms goes through Home Assistant
+            When rooms 16 and 17 are to be cleaned twice
+            Then the service sends the vacuum "app_segment_clean" with segments 16 and 17 and repeat 2
+
+        Scenario: The vacuum's map picture is fetched through the service
+            Given HA_VACUUM_MAP_ENTITY names the map image entity
+            When someone allowed to see the map asks for it
+            Then the service returns the picture from Home Assistant, and the app never receives the token
+                or a Home Assistant address
+
+    Feature: Vacuum rooms
+        As the household admin
+        I want to match the vacuum's rooms to my heating rooms
+        So that I can clean a room from its own page
+
+        Scenario: An admin links a vacuum room to a heating room
+            Given the vacuum has a room "Kitchen" and there is a heating room "Kitchen"
+            When admin "jane" links them
+            Then the link is kept after a restart, and a member trying to link gets 403
+
+        Scenario: Vacuum areas combine into a single heating room
+            Given the vacuum has rooms "Kitchen" and "Dining area"
+            When admin "jane" links both to heating room "Kitchen"
+            Then cleaning "Kitchen" cleans both
+
+        Scenario: Matching names are suggested, not linked
+            Given a vacuum room and a heating room have the same name, ignoring case
+            When admin "jane" opens the vacuum settings
+            Then the match is suggested, and nothing is linked until it is accepted
+
+        Scenario: A vacuum room that disappears loses its link
+            Given vacuum room 17 is linked to heating room "Hall"
+            When the vacuum's map no longer has room 17, for example after remapping
+            Then the link is shown as broken, cleaning "Hall" is refused, and admins are told to link it again
+            And a failed or empty reading of the rooms breaks no links
+
+    Feature: Vacuum control
+        As someone in the house
+        I want to send the vacuum where it is needed
+        So that I need not open another app
+
+        Scenario: Clean a room from its page
+            Given heating room "Kitchen" is linked to a vacuum room and the vacuum is docked
+            When someone who can change "Kitchen" taps "Clean this room"
+            Then the vacuum cleans that room only
+
+        Scenario: Clean several rooms at once
+            When someone chooses "Kitchen" and "Hall" and starts a clean, once or twice over
+            Then the vacuum is sent both rooms in one command
+
+        Scenario: Clean a group of rooms
+            Given group "Downstairs" has rooms "Kitchen", "Hall" and "Study", "Study" having no vacuum room
+            When someone cleans "Downstairs"
+            Then "Kitchen" and "Hall" are cleaned and they are told "Study" was left out
+
+        Scenario: Pause, resume and send home
+            Given the vacuum is cleaning
+            Then someone can pause it, resume it, or send it back to the dock
+
+        Scenario: Vacuum mid-job turns down another job
+            Given the vacuum is cleaning
+            When someone asks to clean another room
+            Then the response is 409 and the running clean carries on
+
+        Scenario: An offline vacuum takes no commands
+            Given the vacuum is offline
+            When someone asks to clean a room
+            Then the response is 409 with a message saying so, and nothing is queued for later
+
+        Scenario: A command that fails says so
+            Given the vacuum source refuses or times out on a command
+            Then the person is told it did not work, and it is not sent again by itself
+
+    Feature: Vacuum access
+        As the household admin
+        I want the vacuum to follow the same room permissions as the heating
+        So that people only act on rooms that are theirs
+
+        Scenario: A member cleans only rooms they can change
+            Given member "sam" can see "Bedroom" and not "Office"
+            When "sam" asks to clean "Office", alone or along with "Bedroom"
+            Then the response is 403 and nothing is cleaned
+
+        Scenario: A member may stop only a clean of their own rooms
+            Given the vacuum is cleaning "Office", which "sam" cannot see
+            Then "sam" sees that the vacuum is busy, not where, and cannot pause it or send it home
+            And a clean the service did not start can be paused or sent home only by an admin
+
+        Scenario: The map needs permission
+            Given member "sam" has not been given the map
+            Then "sam" gets 403 for the map picture and the apps show no map
+            And admins always have it
+
+        Scenario: Vacuum actions appear in the activity feed
+            When "sam" starts a clean of "Bedroom"
+            Then the activity feed and the action log say who started it and which rooms
+
+    Feature: Vacuum schedule
+        As the household
+        I want rooms cleaned on set days
+        So that I do not have to remember
+
+        Scenario: A scheduled clean starts on time
+            Given admin "jane" has set "Kitchen" and "Hall" for weekdays at 10:00
+            When the time reaches 10:00 on a Tuesday in the configured time zone
+            Then one clean of both rooms starts, even if the service ticks many times that minute
+
+        Scenario: A scheduled clean that cannot start is skipped
+            Given the vacuum is offline, in error or already cleaning at the scheduled time
+            Then the clean is skipped, the activity feed says why, and it is not run later
+
+        Scenario: Holiday stops scheduled cleans
+            Given Holiday is on and admin "jane" has chosen to pause cleaning on holiday
+            When a scheduled time arrives
+            Then nothing is cleaned, and scheduled cleans carry on when the holiday ends
+
+    Feature: Vacuum notifications
+        As someone in the house
+        I want to hear when the vacuum needs me
+        So that it is not left stuck all day
+
+        Scenario: A stuck vacuum notifies once
+            Given someone has vacuum notifications on
+            When the vacuum goes into error
+            Then they get one notification with the error message, and no more until it has recovered
+
+        Scenario: A finished clean can notify
+            Given someone has asked to hear when cleaning finishes
+            When a clean the service started ends with the vacuum docked
+            Then they are told which of the rooms they can see were cleaned
+            And a stop to recharge part way through does not count as finished
+
+    Feature: Vacuum screens
+        As someone in the house
+        I want the vacuum in the web app and the Android app
+        So that it is part of the same home
+
+        Scenario: A vacuum card shows what it is doing
+            Given a vacuum source is set
+            When someone opens the home screen on the web app or the Android app
+            Then a card shows the state and battery, with the actions they are allowed
+
+        Scenario: The map is shown and kept fresh while cleaning
+            Given someone allowed to see the map has it open
+            Then it refreshes while the vacuum is cleaning, says when it was last updated,
+                and keeps the last picture if a refresh fails
+
+        Scenario: The Live view shows the vacuum working
+            Given the vacuum is cleaning
+            When someone who can see the map opens the Live tab
+            Then the 3D house shows that the vacuum is at work, without claiming to show where it is
+
+    Feature: House page
+        As the household admin
+        I want a 3D picture of a house in the web app
+        So that I have somewhere to show what is happening room by room
+
+        The House page is a new page. The Live view is not changed by it. Until a model is uploaded it shows the
+        generic house: a simple made-up home with a few rooms, a roof, a lawn and a pebble drive. It is not a copy of
+        anyone's home. No real home's model, plan, photos, measurements or room names are ever committed, and tests
+        and screenshots use only the generic house.
+
+        Scenario: The House page shows the generic house until a model is uploaded
+            Given no house model has been uploaded
+            When admin "jane" opens the House page on the web app
+            Then she sees the generic house in 3D, can drag to turn it and can zoom
+            And the Live view looks as it did before
+
+        Scenario: House picture is kept to admins
+            Given member "sam" is signed in
+            Then "sam" is not offered the House page, and asking for the house model gets 403
+            And someone not signed in gets 401
+
+        Scenario: Missing WebGL shows an explanation on House
+            Given the browser has no WebGL, or the model fails to load
+            When admin "jane" opens the House page
+            Then it says the house cannot be shown and why, and the rest of the app works as before
+
+    Feature: House model upload
+        As the household admin
+        I want to upload a 3D model of my own home
+        So that the House page shows where I live without it being published
+
+        The model is one GLB file (binary glTF) with its textures inside it, in metres with y up. It is kept in the
+        data folder beside the database, never in the web app or the repository. There is one model at a time.
+        OBJ is not accepted.
+
+        Scenario: An admin uploads a GLB house model
+            Given admin "jane" has a GLB file with its textures inside it
+            When she uploads it from the House page
+            Then the House page shows her model, kept after a restart, with the camera framing the whole of it
+            And the action log says who uploaded it
+
+        Scenario: A file that is not a self-contained GLB is refused
+            When admin "jane" uploads an OBJ file, a file that is not glTF 2.0 binary, or a GLB that refers to a
+                file or web address outside itself
+            Then the response is 400 with a message saying what is wrong
+            And the model already there is kept
+
+        Scenario: A house model over the size limit is refused
+            Given the size limit is 150 MB
+            When admin "jane" uploads a bigger file
+            Then the response is 413, the message gives the limit, and nothing of the file is kept
+
+        Scenario: House model changes are refused for members
+            Given member "sam" is signed in
+            When "sam" tries to upload or remove the house model
+            Then the response is 403
+
+        Scenario: An uploaded model that cannot be drawn can be undone
+            Given the uploaded model passes the checks but the app cannot draw it
+            When admin "jane" opens the House page
+            Then it says so and offers to upload another or go back to the generic house
+
+        Scenario: Removing the house model brings back the generic house
+            Given a model has been uploaded
+            When admin "jane" removes it and confirms
+            Then the file is deleted and the House page shows the generic house
+
+    Feature: House grass and pebbles
+        As someone looking at the house
+        I want real-looking grass and pebbles
+        So that the garden does not look flat
+
+        A model asks for these by naming a surface: a mesh whose name starts "fx_grass" grows grass blades and one
+        starting "fx_pebbles" is strewn with pebbles. They cover only the upward-facing parts of that mesh, so the
+        shape of the surface is what keeps them off paths and beds. The surface keeps its own material underneath.
+        The generic house uses both.
+
+        Scenario: A surface named for grass grows blades
+            Given a model has a mesh "fx_grass_lawn" shaped like an L
+            When the House page draws it
+            Then swaying grass blades cover the L at its own height, and none grow outside it
+
+        Scenario: Nothing grows through things standing on a surface
+            Given a mesh "fx_grass_lawn" with a path laid across it and a shed standing on it
+            When the House page draws it
+            Then no blades or stones poke up through the path or the shed, without the surface being cut to shape
+
+        Scenario: A surface named for pebbles is strewn with stones
+            Given a model has a mesh "fx_pebbles_drive"
+            When the House page draws it
+            Then rounded stones in mixed colours lie on it, and none lie outside it
+
+        Scenario: An uploaded model gets the same garden effects as the generic house
+            Given admin "jane" uploads a GLB with meshes named "fx_grass_back" and "fx_pebbles_front"
+            When the House page shows it
+            Then both get grass and pebbles drawn the same way as on the generic house, with nothing to set up
+
+        Scenario: A model without named surfaces gets no garden effects
+            Given a model has no mesh named for grass or pebbles
+            Then it is drawn as it is, with no error
+
+        Scenario: Grass and pebbles are lighter on phones and can be turned off
+            Given someone opens the House page on a phone
+            Then fewer blades and stones are drawn than on a computer
+            And a switch turns them off, and the choice is remembered on that device
+
+    Feature: House upload logging
+        As the household admin
+        I want a failed upload to leave a clear trail on the server
+        So that it can be debugged without the browser that tried it
+
+        Log lines never hold tokens, cookies or the file's contents, and text sent by a client (file names, error
+        messages) is cut short and kept to one line before it is logged.
+
+        Scenario: Each house model upload is logged from start to finish
+            When admin "jane" uploads a house model
+            Then the log has a line when it starts with who, the file name and its size, and a line when it ends
+                with the result and how long it took, both carrying the same upload id
+
+        Scenario: A refused or broken upload says why in the log
+            Given an upload is refused, the connection drops part way through, or saving it fails
+            Then the log says which, with the upload id and how many bytes arrived, and for an unexpected failure
+                the stack trace
+            And the response has the upload id, which the web app shows with the error so it can be found in the log
+            And no part-written file is left behind
+
+    Feature: Web error reports
+        As the household admin
+        I want errors in the web app to reach the server log
+        So that I can debug what happened on someone's own device
+
+        The web app sends errors it did not expect to POST /api/client-errors, and the service writes them to its log.
+        This covers the whole web app: uncaught errors, unhandled promise rejections, a page that fails to draw, and
+        any error the House page catches itself.
+
+        Scenario: Uncaught browser faults land in the service log
+            Given admin "jane" is signed in
+            When an error is thrown in the web app and nothing catches it
+            Then the server logs one line with who, the page, the message, the stack, the browser and the app version
+            And addresses are logged without their query strings
+
+        Scenario: House faults name the stage reached
+            Given admin "jane" is on the House page
+            When uploading, downloading, reading or drawing the model fails, or the 3D picture is lost
+            Then the report names that stage, with the upload id if there is one, the file size and what the browser
+                says about its WebGL support
+
+        Scenario: Error reports cannot flood the log
+            Given the same error happens over and over
+            Then the web app sends it once a minute at most
+            And the service accepts no more than 30 reports a minute from one person, answering 429 after that,
+                cuts each report to 8 KB, and refuses reports from someone not signed in with 401
+
+        Scenario: Undeliverable fault reports are dropped silently
+            Given the server cannot be reached
+            When the web app tries to report an error
+            Then it gives up quietly, without reporting that failure and without showing the person a second error
+
 # Deferred (not to be built yet)
 # - Charts page (whole house: a line per room, the house median, boiler periods shaded; 24 h / 7 d / 30 d; boiler-on
 #   and average stats). Dropped from the web app and Android app on 2026-11-15 as unused; the history recording and
