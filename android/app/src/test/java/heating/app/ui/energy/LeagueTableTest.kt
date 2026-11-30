@@ -268,4 +268,32 @@ class LeagueTableTest {
         compose.onNodeWithText("Add a plug or clamp to see what is using power").assertIsDisplayed()
         compose.onAllNodesWithTag("league-row", useUnmergedTree = true).assertCountEquals(0)
     }
+
+    // BDD: League table looks back over a past period
+    @Test
+    fun `the league table looks back over a past period, by item or room`() {
+        fun used(range: String) = heating.app.data.EnergyUsed(
+            range, "2026-11-08T12:00:00Z", "2026-11-11T12:00:00Z",
+            recordsFrom = "2026-11-10T06:00:00Z", missingMinutes = 90, houseKwh = 40.0, cost = 1000.0,
+            items = listOf(heating.app.data.UsedRow("s", "Immersion", 16.0, 400.0, 0.4, "Bathroom"), heating.app.data.UsedRow("e", "Everything else", 24.0, 600.0, 0.6, rest = true)),
+            rooms = listOf(heating.app.data.UsedRow("b", "Utility", 16.0, 400.0, 0.4)),
+        )
+        val asked = mutableListOf<String>()
+        compose.setContent { MaterialTheme { LeagueTable(live, loadPast = { asked += it; used(it) }) } }
+        compose.onNodeWithText("Using power now").assertIsDisplayed()
+        compose.onNodeWithTag("league-range-3d").performClick()
+        compose.onNodeWithText("Used in the past 3 days").assertIsDisplayed()
+        compose.onNodeWithText("The house used 40.0 kWh, £10.00").assertIsDisplayed()
+        compose.onNodeWithText("Records start 10 November").assertIsDisplayed()
+        compose.onNodeWithText("Some readings are missing, so figures may be low").assertIsDisplayed()
+        compose.onNodeWithText("Immersion").assertIsDisplayed()
+        compose.onNodeWithText("16.0 kWh").assertIsDisplayed()
+        compose.onNodeWithText("£4.00").assertIsDisplayed()
+        assertEquals(listOf("3d"), asked)
+        // Robolectric does not deliver touches to segmented buttons, so the click action is used.
+        compose.onNodeWithTag("league-rooms").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        compose.onNodeWithText("Utility").assertIsDisplayed()
+        compose.onNodeWithTag("league-range-now").performClick()
+        compose.onNodeWithText("Using power now").assertIsDisplayed()
+    }
 }

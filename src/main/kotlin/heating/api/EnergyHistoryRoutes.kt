@@ -4,6 +4,7 @@ import heating.ApiException
 import heating.HeatingApp
 import heating.energy.DashboardPeriod
 import heating.energy.HistoryChartRange
+import heating.energy.UsedRange
 import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
@@ -14,6 +15,8 @@ fun Route.energyHistoryRoutes(heating: HeatingApp) {
         val range = HistoryChartRange.of(call.request.queryParameters["range"])
         call.respond(heating.houseHistory.of(range, usageTo(call.request.queryParameters["to"])))
     }
+
+    get("/api/energy/used") { call.respond(heating.energyUsed.of(UsedRange.of(call.request.queryParameters["range"]))) }
 
     get("/api/energy/totals") { call.respond(heating.energyTotals.now()) }
     get("/api/energy/flow") { call.respond(heating.energyFlow.of(DashboardPeriod.of(call.request.queryParameters["period"]))) }

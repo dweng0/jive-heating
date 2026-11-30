@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { LeagueBoard } from '@/components/heating/LeagueTable'
+import { loadUsed, type LoadUsed } from '@/lib/energyUsed'
 import { LiveDial } from '@/components/heating/LiveDial'
 import { followPower, type LivePower } from '@/lib/livePower'
 import { startLive, type LiveFeed } from '@/live/liveScene'
@@ -14,7 +15,7 @@ export type PowerSource = (onPower: (p: LivePower) => void, onConnected: (connec
 
 /** Live in the web app: readings from /ws/power on the signed-in session. */
 export function LivePage() {
-  return <LiveView source={followPower} />
+  return <LiveView source={followPower} loadPast={loadUsed} />
 }
 
 /**
@@ -22,7 +23,7 @@ export function LivePage() {
  * takes the full width. Built from docs/prototypes/live-page.html (see web/scripts/port-live-prototype.py). The Android
  * app shows the same view (live-embed.html), fed by the app's own connection.
  */
-export function LiveView({ source }: { source: PowerSource }) {
+export function LiveView({ source, loadPast }: { source: PowerSource; loadPast?: LoadUsed }) {
   // The effects switches are for trying things out: only with debug=true in the address.
   const debug = new URLSearchParams(window.location.search).get('debug') === 'true'
   const feed = useRef<LiveFeed | null>(null)
@@ -101,7 +102,7 @@ export function LiveView({ source }: { source: PowerSource }) {
 
           {/* What is using the power, full width under the picture. */}
           <div className="league">
-            <LeagueBoard live={power} wide />
+            <LeagueBoard live={power} wide loadPast={loadPast} />
           </div>
 
           {/* The house at a glance: home, grid and battery. */}

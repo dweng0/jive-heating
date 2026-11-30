@@ -4,6 +4,8 @@ import { Card, CardContent } from '@/components/ui/card'
 import { JobDialog, type Act } from '@/components/heating/MeterJobDialog'
 import { energyApi, symbol, type EnergyArea, type Meter } from '@/lib/energy'
 import { Rolling } from '@/components/heating/TripMeters'
+import { UsedRows } from '@/components/heating/UsedRows'
+import { LEAGUE_RANGES, loadUsed, type LeagueRange, type LoadUsed } from '@/lib/energyUsed'
 import { useHome } from '@/lib/home'
 import { leagueRows, nextUnlock, NO_PLACING, placeRows, type LeagueRow, type LeagueView, type Placing } from '@/lib/league'
 import { formatWatts, type LivePower } from '@/lib/livePower'
@@ -23,6 +25,18 @@ function rememberedView(): LeagueView {
     return localStorage.getItem(VIEW_KEY) === 'rooms' ? 'rooms' : 'items'
   } catch {
     return 'items'
+  }
+}
+
+/** Where this device remembers how far back the table looks. */
+const RANGE_KEY = 'heating.leagueRange'
+
+function rememberedRange(): LeagueRange {
+  try {
+    const kept = localStorage.getItem(RANGE_KEY)
+    return LEAGUE_RANGES.find((r) => r.value === kept)?.value ?? 'now'
+  } catch {
+    return 'now'
   }
 }
 
@@ -118,20 +132,22 @@ function useMeterSettings() {
  */
 export function LeagueTable({ live, admin = false }: { live: LivePower | null; admin?: boolean }) {
   const settings = useMeterSettings()
-  return <LeagueBoard live={live} onSetUp={admin ? settings.open : undefined} extra={settings.dialog} />
+  return <LeagueBoard live={live} onSetUp={admin ? settings.open : undefined} extra={settings.dialog} loadPast={loadUsed} />
 }
 
 /**
  * The table itself, needing nothing from the app around it, so the Live view in the Android app can show it too.
  * [wide] lays it out like one side of an order book across the page: place, name with its room or area, watts, and a
- * bar of its share stacked after the rows above it, with the running total.
+ * bar of its share stacked after the rows above it, with the running total. [loadPast] offers past periods too.
  */
 export function LeagueBoard({
   live,
   onSetUp,
   extra,
   wide = false,
+  loadPast,
 }: {
+  loadPast?: LoadUsed
   live: LivePower | null
   onSetUp?: (meter: string) => void
   extra?: ReactNode
@@ -148,6 +164,16 @@ export function LeagueBoard({
     setView(next)
     try {
       localStorage.setItem(VIEW_KEY, next)
+    } catch {
+      /* not remembered */
+    }
+  }
+  const [chosenRange, setRange] = useState<LeagueRange>(rememberedRange)
+  const range = loadPast ? chosenRange : 'now'
+  function chooseRange(next: LeagueRange) {
+    setRange(next)
+    try {
+      localStorage.setItem(RANGE_KEY, next)
     } catch {
       /* not remembered */
     }
@@ -180,7 +206,10 @@ export function LeagueBoard({
   const orderKey = rows.map((r) => r.key).join('\n')
   useLayoutEffect(() => {
     const el = list.current
-    if (!el) return
+    if (!el) {
+      tops.current = new Map()
+      return
+    }
     const moved = new Set<string>()
     const now = new Map<string, number>()
     for (const li of el.querySelectorAll<HTMLLIElement>(':scope > li')) {
@@ -206,17 +235,17 @@ export function LeagueBoard({
     setSliding(moved)
     const t = setTimeout(() => setSliding(new Set()), MOVE_MS)
     return () => clearTimeout(t)
-  }, [orderKey])
+  }, [orderKey, range])
 
-  if (live == null) return null
+  if (live == null && range === 'now') return null
   // Nothing but the house meter yet.
-  const empty = live.items != null && live.items.length === 0
-  if (rows.length === 0 && !empty) return null
+  const empty = live?.items != null && live.items.length === 0
+  if (rows.length === 0 && !empty && range === 'now') return null
   return (
     <Card data-testid="league-table">
       <CardContent className="flex flex-col gap-1 p-4">
         <div className="mb-1 flex items-center justify-between gap-3">
-          <h2 className="text-lg font-semibold">Using power now</h2>
+          <h2 className="text-lg font-semibold">{LEAGUE_RANGES.find((r) => r.value === range)!.title}</h2>
           <div role="group" aria-label="Rank by" className="flex rounded-lg bg-muted p-0.5 text-sm">
             {(['items', 'rooms'] as const).map((v) => (
               <button
@@ -234,8 +263,28 @@ export function LeagueBoard({
             ))}
           </div>
         </div>
-        {stale && <p className="text-sm text-muted-foreground">Readings stopped</p>}
-        {empty ? (
+        {loadPast && (
+          <div role="group" aria-label="Period" className="mb-1 flex flex-wrap gap-0.5 self-start rounded-lg bg-muted p-0.5 text-sm">
+            {LEAGUE_RANGES.map((r) => (
+              <button
+                key={r.value}
+                type="button"
+                aria-pressed={range === r.value}
+                onClick={() => chooseRange(r.value)}
+                className={cn(
+                  'rounded-md px-3 py-1 font-medium transition-colors',
+                  range === r.value ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground',
+                )}
+              >
+                {r.label}
+              </button>
+            ))}
+          </div>
+        )}
+        {stale && range === 'now' && <p className="text-sm text-muted-foreground">Readings stopped</p>}
+        {range !== 'now' && loadPast ? (
+          <UsedRows range={range} view={view} load={loadPast} wide={wide} />
+        ) : empty ? (
           <p className="py-2 text-sm text-muted-foreground">Add a plug or clamp to see what is using power</p>
         ) : wide ? (
           <>

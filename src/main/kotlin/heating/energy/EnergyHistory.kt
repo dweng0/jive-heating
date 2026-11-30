@@ -309,6 +309,33 @@ class EnergyHistory(path: String) {
         }
     }
 
+    /**
+     * Each monitored device's kWh with [from] < at <= [to], added up in the database (a year is millions of samples), one
+     * row per room and area it was recorded in; [DeviceUse.clamped] for the part its area's clamp measured too.
+     */
+    @Synchronized
+    fun deviceUse(from: Instant, to: Instant): List<DeviceUse> =
+        connection.prepareStatement(
+            """SELECT meter, room, area,
+                 EXISTS (SELECT 1 FROM area_samples a WHERE a.area = d.area AND a.at = d.at) AS clamped, TOTAL(kwh)
+               FROM device_samples d WHERE at > ? AND at <= ? GROUP BY meter, room, area, clamped""",
+        ).use { s ->
+            s.setLong(1, from.toEpochMilli())
+            s.setLong(2, to.toEpochMilli())
+            s.executeQuery().use { rs ->
+                buildList { while (rs.next()) add(DeviceUse(rs.getString(1), rs.getString(2), rs.getString(3), rs.getBoolean(4), rs.getDouble(5))) }
+            }
+        }
+
+    /** Each whole-area meter's kWh with [from] < at <= [to], one row per area it measured. */
+    @Synchronized
+    fun clampUse(from: Instant, to: Instant): List<ClampUse> =
+        connection.prepareStatement("SELECT area, meter, TOTAL(kwh) FROM area_samples WHERE at > ? AND at <= ? GROUP BY area, meter").use { s ->
+            s.setLong(1, from.toEpochMilli())
+            s.setLong(2, to.toEpochMilli())
+            s.executeQuery().use { rs -> buildList { while (rs.next()) add(ClampUse(rs.getString(1), rs.getString(2), rs.getDouble(3))) } }
+        }
+
     /** Deletes samples older than [cutoff]. */
     @Synchronized
     fun deleteBefore(cutoff: Instant) {

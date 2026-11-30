@@ -262,3 +262,55 @@ test('with no meters but the house meter the league table says to add a plug or 
   await expect(table).toContainText('Add a plug or clamp to see what is using power')
   await expect(rows(page)).toHaveCount(0)
 })
+
+// BDD: League table looks back over a past period
+test('the league table looks back over a past period, by item or room, and remembers the choice', async ({ page }) => {
+  const row = (name: string, kwh: number, share: number, extra: object = {}) => ({ key: name, name, kwh, cost: kwh * 25, share, ...extra })
+  const used = (range: string) => ({
+    range,
+    from: '2026-11-08T12:00:00Z',
+    to: '2026-11-11T12:00:00Z',
+    recordsFrom: '2026-11-10T06:00:00Z',
+    missingMinutes: 90,
+    currency: 'GBP',
+    houseKwh: 40,
+    cost: 1000,
+    items: [row('Shower', 16, 0.4, { where: 'Bathroom' }), row('Kettle', 4, 0.1), row('Everything else', 20, 0.5, { rest: true })],
+    rooms: [row('Bathroom', 16, 0.4), row('Kitchen', 4, 0.1), row('Everything else', 20, 0.5, { rest: true })],
+  })
+  const asked: string[] = []
+  await serve(page, live(3000, [{ meter: 'Fridge Plug', name: 'Fridge', watts: 90, job: 'monitored' }]), {
+    extra: (route, pathname) => {
+      if (pathname !== '/api/energy/used') return
+      const range = new URL(route.request().url()).searchParams.get('range')!
+      asked.push(range)
+      return route.fulfill({ json: used(range) })
+    },
+  })
+  await page.goto('/energy')
+  const table = page.getByTestId('league-table')
+  const period = table.getByRole('group', { name: 'Period' })
+  await expect(period.getByRole('button')).toHaveText(['Now', '24 h', '3 days', 'Week', 'Month', 'Year'])
+  await expect(period.getByRole('button', { name: 'Now' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(table.getByRole('heading')).toHaveText('Using power now')
+
+  await period.getByRole('button', { name: '3 days' }).click()
+  await expect(table.getByRole('heading')).toHaveText('Used in the past 3 days')
+  await expect(table.getByTestId('used-total')).toHaveText('The house used 40.0 kWh, £10.00')
+  await expect(table.getByTestId('used-name')).toHaveText(['Shower', 'Kettle', 'Everything else'])
+  await expect(table.getByTestId('used-kwh')).toHaveText(['16.0 kWh', '4.00 kWh', '20.0 kWh'])
+  await expect(table.getByTestId('used-cost')).toHaveText(['£4.00', '£1.00', '£5.00'])
+  await expect(table.getByTestId('used-share')).toHaveText(['40%', '10%', '50%'])
+  await expect(table.getByText('Records start 10 November')).toBeVisible()
+  await expect(table.getByText('Some readings are missing, so figures may be low')).toBeVisible()
+  expect(asked).toContain('3d')
+
+  await table.getByRole('button', { name: 'Rooms' }).click()
+  await expect(table.getByTestId('used-name')).toHaveText(['Bathroom', 'Kitchen', 'Everything else'])
+
+  await page.reload()
+  await expect(table.getByRole('heading')).toHaveText('Used in the past 3 days')
+  await table.getByRole('group', { name: 'Period' }).getByRole('button', { name: 'Now' }).click()
+  await expect(table.getByRole('heading')).toHaveText('Using power now')
+  await expect(table.getByTestId('league-row').first()).toBeVisible()
+})

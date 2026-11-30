@@ -137,6 +137,7 @@ class HeatingApp(
     val roomPlugs = heating.energy.RoomPlugsReport(energyHistory, energySettings, monitoredMeters, meters, ::now)
     val roomEnergyHistory = heating.energy.RoomEnergyHistoryReport(energyHistory, config.timezone, clock)
     val houseHistory = heating.energy.HouseHistoryReport(energyHistory, energySettings, config.timezone, clock)
+    val energyUsed = heating.energy.EnergyUsedReport(energyHistory, energySettings, monitoredMeters, energyAreas::list, rooms::list, meterLabels::of, config.timezone, clock::instant)
     val energyTotals = heating.energy.EnergyTotalsReport(energyHistory, energySettings, config.timezone, clock, gasReadings)
     val energyUsage = heating.energy.EnergyUsageReport(energyHistory, energySettings, monitoredMeters, config.timezone, clock, energyAreas::list)
     val deliveries = heating.notify.Deliveries(config.dbPath, heating.notify.PushTransport(notificationSettings, push, webPush), pushExecutor, clock::instant)

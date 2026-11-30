@@ -3688,6 +3688,30 @@ Engineering rules (apply to every scenario):
             Then the shares show "—" and the rows keep their last order, greyed, with "Readings stopped"
             And with no meters but the house meter the table says "Add a plug or clamp to see what is using power"
 
+        Scenario: Energy used over a past period is ranked by kWh
+            Given the recorded samples hold, in the last 24 hours, 10 kWh for the house, 4 kWh for "Shower Clamp"
+                (the whole-area meter for area "Bathroom"), 2 kWh for "Kettle Plug" (monitored in room "Kitchen") and
+                1 kWh for "Towel Plug" (monitored in area "Bathroom"), at 25p per kWh
+            When someone with energy access gets /api/energy/used?range=24h
+            Then items are "Shower" 4 kWh 100p 40%, "Kettle" 2 kWh, "Towel" 1 kWh, then "Everything else" 4 kWh
+                (the towel plug is inside the shower clamp, so it is not taken off twice)
+            And rooms are "Bathroom" 4 kWh, "Kitchen" 2 kWh, then "Everything else" 4 kWh
+            And samples older than the range are not counted, and range is one of 24h, 3d, 7d, 30d and 1y,
+                anything else being refused
+            And recordsFrom says when the records start if that is after the start of the range, else it is null
+            And a meter with no job is not recorded, so its use is in "Everything else"
+
+        Scenario: League table looks back over a past period
+            Given someone has the league table open, on the Energy tab or the Live tab, on the web app or the Android app
+            Then above it are the choices "Now", "24 h", "3 days", "Week", "Month" and "Year", "Now" being the live table
+            When they choose "3 days"
+            Then it is headed "Used in the past 3 days", and each row has its kWh, cost and share of the house,
+                biggest first, with the house's total below the heading
+            And Items and Rooms switch the rows as they do for "Now"
+            And when the records start part way through the period it says "Records start" and the date
+            And when readings are missing it says so, and that the figures may be low
+            And the choice is remembered on this device
+
 # Deferred (not to be built yet)
 # - Charts page (whole house: a line per room, the house median, boiler periods shaded; 24 h / 7 d / 30 d; boiler-on
 #   and average stats). Dropped from the web app and Android app on 2026-11-15 as unused; the history recording and

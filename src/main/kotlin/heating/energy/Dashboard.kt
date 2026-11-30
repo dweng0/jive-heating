@@ -458,31 +458,6 @@ class EnergyDashboards(
         )
     }
 
-    /**
-     * Minutes of [start]..[end] with no good sample. Each sample vouches for the time since the
-     * previous one (if that was less than [GAP] before, else just its own five minutes), unless the
-     * house meter had no reading then. The time since the last sample up to [now] counts as covered.
-     */
-    private fun missingMinutes(start: Instant, end: Instant, now: Instant, samples: List<MeterSample>): Int {
-        if (!end.isAfter(start)) return 0
-        var covered = Duration.ZERO
-        var previous: Instant? = null
-        val points = samples.map { it.at to (it.meter == null || it.kwh != null) } + (now to true)
-        for ((at, good) in points) {
-            val since = previous?.takeIf { Duration.between(it, at) < GAP } ?: at.minus(MeterRecorder.SAMPLE_INTERVAL)
-            if (good) covered += overlap(since, at, start, end)
-            previous = at
-        }
-        val missing = Duration.between(start, end).minus(covered)
-        return missing.toMinutes().toInt().coerceAtLeast(0)
-    }
-
-    private fun overlap(from: Instant, to: Instant, start: Instant, end: Instant): Duration {
-        val a = maxOf(from, start)
-        val b = minOf(to, end)
-        return if (b.isAfter(a)) Duration.between(a, b) else Duration.ZERO
-    }
-
     private fun round(v: Double, places: Int) = BigDecimal.valueOf(v).setScale(places, RoundingMode.HALF_UP).toDouble()
 
     companion object {
@@ -491,5 +466,30 @@ class EnergyDashboards(
 
         /** Samples further apart than this mean the service was down in between. */
         val GAP: Duration = Duration.ofMinutes(15)
+
+        /**
+         * Minutes of [start]..[end] with no good sample. Each sample vouches for the time since the
+         * previous one (if that was less than [GAP] before, else just its own five minutes), unless the
+         * house meter had no reading then. The time since the last sample up to [now] counts as covered.
+         */
+        internal fun missingMinutes(start: Instant, end: Instant, now: Instant, samples: List<MeterSample>): Int {
+            if (!end.isAfter(start)) return 0
+            var covered = Duration.ZERO
+            var previous: Instant? = null
+            val points = samples.map { it.at to (it.meter == null || it.kwh != null) } + (now to true)
+            for ((at, good) in points) {
+                val since = previous?.takeIf { Duration.between(it, at) < GAP } ?: at.minus(MeterRecorder.SAMPLE_INTERVAL)
+                if (good) covered += overlap(since, at, start, end)
+                previous = at
+            }
+            val missing = Duration.between(start, end).minus(covered)
+            return missing.toMinutes().toInt().coerceAtLeast(0)
+        }
+
+        internal fun overlap(from: Instant, to: Instant, start: Instant, end: Instant): Duration {
+            val a = maxOf(from, start)
+            val b = minOf(to, end)
+            return if (b.isAfter(a)) Duration.between(a, b) else Duration.ZERO
+        }
     }
 }

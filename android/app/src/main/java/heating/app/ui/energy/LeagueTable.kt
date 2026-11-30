@@ -5,6 +5,9 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.FilterChip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -52,6 +55,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import heating.app.data.EnergyUsed
 import heating.app.data.LivePower
 
 /** Whether a league row is greyed (no reading), for tests. */
@@ -73,16 +77,25 @@ private const val FLASH_MS = 700L
 /** Where this device remembers whether the table shows Items or Rooms. */
 private const val LEAGUE_PREFS = "league"
 private const val VIEW_KEY = "view"
+private const val RANGE_KEY = "range"
 
 /**
  * What is using power right now, biggest first: a row per meter, with a bar behind it as long as its share of the house.
  * Rows slide to their new places, but none changes place more than once every 2 s; [now] is the clock that rule reads.
  */
 @Composable
-fun LeagueTable(live: LivePower?, now: () -> Long = { SystemClock.uptimeMillis() }, onSetUp: ((meter: String) -> Unit)? = null) {
+fun LeagueTable(
+    live: LivePower?,
+    now: () -> Long = { SystemClock.uptimeMillis() },
+    /** What used the electricity over a past period; null offers only the live table. */
+    loadPast: (suspend (String) -> EnergyUsed)? = null,
+    onSetUp: ((meter: String) -> Unit)? = null,
+) {
     // Items or Rooms, remembered on this device.
     val prefs = LocalContext.current.getSharedPreferences(LEAGUE_PREFS, Context.MODE_PRIVATE)
     var view by remember { mutableStateOf(if (prefs.getString(VIEW_KEY, null) == "rooms") LeagueView.ROOMS else LeagueView.ITEMS) }
+    var chosenRange by remember { mutableStateOf(LeagueRange.entries.firstOrNull { it.query != null && it.query == prefs.getString(RANGE_KEY, null) } ?: LeagueRange.NOW) }
+    val range = if (loadPast == null) LeagueRange.NOW else chosenRange
     // While the house reading is stale the table holds the last good reading, greyed, rather than re-ranking on part of it.
     val stale = live != null && live.watts == null
     val lastGood = remember { arrayOf<LivePower?>(null) }
@@ -100,16 +113,16 @@ fun LeagueTable(live: LivePower?, now: () -> Long = { SystemClock.uptimeMillis()
         delay(at - t + 1)
         tick++
     }
-    if (live == null) return
+    if (live == null && range == LeagueRange.NOW) return
     // Nothing but the house meter yet.
-    val empty = live.items.isEmpty()
-    if (rows.isEmpty() && !empty) return
+    val empty = live != null && live.items.isEmpty()
+    if (rows.isEmpty() && !empty && range == LeagueRange.NOW) return
     val byKey = rows.associateBy { it.key }
     val slides = remember { mutableMapOf<String, Slide>() }
     Card(Modifier.fillMaxWidth().testTag("league-table")) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Using power now", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text(range.title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 SingleChoiceSegmentedButtonRow {
                     LeagueView.entries.forEachIndexed { i, v ->
                         SegmentedButton(
@@ -124,8 +137,26 @@ fun LeagueTable(live: LivePower?, now: () -> Long = { SystemClock.uptimeMillis()
                     }
                 }
             }
-            if (stale) Text("Readings stopped", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (empty) {
+            if (loadPast != null) {
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    LeagueRange.entries.forEach { r ->
+                        FilterChip(
+                            selected = range == r,
+                            onClick = {
+                                chosenRange = r
+                                prefs.edit().putString(RANGE_KEY, r.query).apply()
+                            },
+                            label = { Text(r.label) },
+                            modifier = Modifier.testTag("league-range-${r.query ?: "now"}"),
+                        )
+                    }
+                }
+            }
+            if (stale && range == LeagueRange.NOW) Text("Readings stopped", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val past = range.query
+            if (past != null && loadPast != null) {
+                UsedRows(past, view, loadPast)
+            } else if (empty) {
                 Text("Add a plug or clamp to see what is using power", Modifier.padding(vertical = 8.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else {
                 order.forEach { k -> byKey[k]?.let { row -> key(k) { LeagueRowView(row, slides.getOrPut(k) { Slide() }, onSetUp, stale) } } }

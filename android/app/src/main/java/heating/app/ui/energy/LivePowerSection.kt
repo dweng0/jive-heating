@@ -177,7 +177,7 @@ fun LivePowerSection(
         EnergyDials(live?.watts, connected = live != null, bands = bands, busiest = onDial, peak = peak, today = today, dark = dark, onSetTarget = if (admin) onAddArea else null) {
             TripMeters(totals, readings, dark)
         }
-        LeagueTable(live, onSetUp = if (admin) setUp::open else null)
+        LeagueTable(live, loadPast = remember(api) { api::energyUsed }, onSetUp = if (admin) setUp::open else null)
         setUp.Dialog()
         GasCard(api, admin)
         HouseHistoryChart(api, dark)

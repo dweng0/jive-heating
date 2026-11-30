@@ -185,6 +185,8 @@ interface HeatingApi {
 
     /** Where the house's energy went over [period] (today, yesterday, week or month). */
     suspend fun energyFlow(period: String): EnergyFlow = EnergyFlow()
+    /** What used the electricity over the past [range]: "24h", "3d", "7d", "30d" or "1y". */
+    suspend fun energyUsed(range: String): EnergyUsed = EnergyUsed(range, "", "")
 
     /** A day of the smart gas meter: [date], or the latest whole day; null with no readings. */
     suspend fun gasDay(date: String? = null): GasDay?
@@ -610,6 +612,8 @@ class KtorHeatingApi(
     override suspend fun powerSummary(): PowerSummary = client.get("api/power").body()
 
     override suspend fun energyTotals(): EnergyTotals = client.get("api/energy/totals").body()
+
+    override suspend fun energyUsed(range: String): EnergyUsed = client.get("api/energy/used") { parameter("range", range) }.body()
 
     override suspend fun energyFlow(period: String): EnergyFlow = client.get("api/energy/flow") { parameter("period", period) }.body()
 

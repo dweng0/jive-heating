@@ -1,6 +1,6 @@
 # BDD Status
 
-Checked 508 scenario(s) across 161 test file(s).
+Checked 510 scenario(s) across 162 test file(s).
 
 
 ## Feature: Service foundation
@@ -684,6 +684,8 @@ Checked 508 scenario(s) across 161 test file(s).
 - [x] Toggling the league table to Rooms ranks places instead of items
 - [x] League row for a meter with no job opens its settings
 - [x] League table greys out when readings stop
+- [x] Energy used over a past period is ranked by kWh
+- [x] League table looks back over a past period
 
 ---
-**508/508 scenarios covered.**
+**510/510 scenarios covered.**
